@@ -1,0 +1,45 @@
+name: Codexia remote smoke
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Exact smoke confirmation
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: codexia-remote-smoke-v1
+  cancel-in-progress: false
+jobs:
+  compute:
+    if: github.ref == 'refs/heads/main' && github.actor == 'kymuco' && github.run_attempt == '1' && inputs.confirmation == 'DW83C4-RUN-ONCE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compute deterministic evidence
+        shell: bash
+        run: |
+          python3 -B - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          values = list(range(1, 11))
+          result = sum(n*n for n in values)
+          assert result == 385
+          report = {
+              "schema": "codexia.dw83c4.remote-smoke.v1",
+              "values": values,
+              "sum_of_squares": result,
+              "head_sha": os.environ["GITHUB_SHA"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+          }
+          Path("report.json").write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+          PYTHON
+      - name: Upload deterministic evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: codexia-remote-evidence
+          path: report.json
+          if-no-files-found: error
+          retention-days: 7
